@@ -15,16 +15,17 @@ Pour Android, connecter un appareil ou démarrer un émulateur, puis exécuter `
 
 | Rôle | Identifiant | Mot de passe | Droits de démonstration |
 | --- | --- | --- | --- |
-| Administrateur | admin | demo123 | Ajouter, consulter, modifier, supprimer et exporter |
+| Administrateur | admin | demo123 | Ajouter, consulter, modifier, annuler et exporter |
 | Agent | agent | demo123 | Ajouter, consulter, modifier et exporter |
 
 ## Essayer les fonctionnalités
 
 - Depuis le tableau de bord, ajouter un dépôt ou un retrait avec une référence unique.
 - Dans **Transactions**, rechercher par référence ou montant, filtrer par opérateur et type et toucher une ligne pour afficher ses détails ou la modifier. La suppression est réservée au compte administrateur.
-- Dans **Rapport**, sélectionner la journée puis choisir **Exporter en PDF**. Le fichier contient les totaux, le récapitulatif par opérateur et la liste des transactions de la journée sélectionnée.
+- Dans **Rapport**, sélectionner la journée et saisir la **Clôture de caisse**. Le PDF inclut le solde attendu, les espèces comptées, l’écart éventuel et la note saisie.
+- Dans **Historique**, ouvrir une correction pour consulter son auteur, sa date, son motif et les valeurs concernées. Les transactions annulées restent visibles dans cet historique.
 - Les transactions sont conservées dans le stockage local de l’application ou du navigateur. Pour conserver ce stockage entre lancements avec Chrome, utiliser le même port via `flutter run -d chrome --web-port 8080`.
 
-Les dépôts font baisser le float électronique et monter la caisse. Les retraits ont l’effet inverse. L’application recalcule les soldes après chaque changement et contrôle les soldes à chaque opération dans l’ordre du journal. Les taux d’exemple sont de 0,8 % pour M-Pesa, 1 % pour Airtel Money et 0,9 % pour Orange Money. La commission est estimée à l’opération puis arrondie au franc et affichée séparément de la caisse.
+Les dépôts font baisser le montant électronique et monter la caisse. Les retraits ont l’effet inverse. L’application recalcule les soldes après chaque changement et contrôle les soldes à chaque opération dans l’ordre du journal. Les taux d’exemple sont de 0,8 % pour M-Pesa, 1 % pour Airtel Money et 0,9 % pour Orange Money. La commission est estimée à l’opération puis arrondie au franc et affichée séparément de la caisse.
 
 L’authentification et les droits sont simulés côté Flutter. Les taux, soldes d’ouverture, comptes et transactions fournis servent à la démonstration.

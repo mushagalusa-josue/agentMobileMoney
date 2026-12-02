@@ -3,13 +3,20 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pdf;
 
-import 'ledger.dart';
+import '../data/ledger.dart';
 
-Future<Uint8List> dailyReport(DateTime date, List<Transaction> entries) {
+Future<Uint8List> dailyReport(
+  DateTime date,
+  List<Transaction> entries, {
+  required Currency currency,
+  required List<Replenishment> replenishments,
+  required int expectedCash,
+  required CashClosing? closing,
+}) {
   final totals = Totals(entries);
   // The built-in PDF fonts cannot render the narrow spaces produced by intl.
   String money(int amount) =>
-      cdf(amount).replaceAll(RegExp(r'[\u202f\u00a0]'), ' ');
+      currency.format(amount).replaceAll(RegExp(r'[\u202f\u00a0]'), ' ');
   final document = pdf.Document(
     title: 'Rapport journalier - ${dateLabel(date)}',
   );
@@ -17,7 +24,8 @@ Future<Uint8List> dailyReport(DateTime date, List<Transaction> entries) {
     pdf.MultiPage(
       pageFormat: PdfPageFormat.a4,
       maxPages: 1000,
-      header: (context) => pdf.Text('MOBIFLOAT  /  ${dateLabel(date)}'),
+      header: (context) =>
+          pdf.Text('MOBIFLOAT  /  ${dateLabel(date)}  /  ${currency.code}'),
       footer: (context) => pdf.Align(
         alignment: pdf.Alignment.centerRight,
         child: pdf.Text('Page ${context.pageNumber} / ${context.pagesCount}'),
@@ -35,6 +43,23 @@ Future<Uint8List> dailyReport(DateTime date, List<Transaction> entries) {
         pdf.Text(
           'Retraits ${money(totals.volume(Operation.withdrawal))} · Commissions ${money(totals.commissions)}',
         ),
+        pdf.SizedBox(height: 20),
+        pdf.Text(
+          'Clôture de caisse',
+          style: pdf.TextStyle(fontWeight: pdf.FontWeight.bold),
+        ),
+        pdf.SizedBox(height: 8),
+        pdf.Text('Solde attendu : ${money(closing?.expected ?? expectedCash)}'),
+        if (closing != null) ...[
+          pdf.Text('Espèces comptées : ${money(closing.counted)}'),
+          pdf.Text(closing.discrepancyLabel(money)),
+          if (closing.note.isNotEmpty) pdf.Text('Note : ${closing.note}'),
+          if (closing.expected != expectedCash)
+            pdf.Text(
+              'Solde attendu après mise à jour du journal : ${money(expectedCash)}',
+            ),
+        ] else
+          pdf.Text('Clôture non enregistrée.'),
         pdf.SizedBox(height: 20),
         pdf.Text(
           'Récapitulatif par opérateur',
@@ -100,6 +125,36 @@ Future<Uint8List> dailyReport(DateTime date, List<Transaction> entries) {
                   entry.operation.label,
                   money(entry.amount),
                   money(entry.commission),
+                ],
+            ],
+          ),
+        pdf.SizedBox(height: 20),
+        pdf.Text(
+          'Réapprovisionnements',
+          style: pdf.TextStyle(fontWeight: pdf.FontWeight.bold),
+        ),
+        pdf.SizedBox(height: 8),
+        if (replenishments.isEmpty)
+          pdf.Text('Aucun réapprovisionnement à cette date.')
+        else
+          pdf.TableHelper.fromTextArray(
+            headers: [
+              'Heure',
+              'Mouvement',
+              'Opérateur',
+              'Montant',
+              'Référence',
+              'Fournisseur',
+            ],
+            data: [
+              for (final movement in replenishments)
+                [
+                  timeLabel(movement.date),
+                  movement.type.label,
+                  movement.operator?.label ?? '',
+                  money(movement.amount),
+                  movement.reference,
+                  movement.provider,
                 ],
             ],
           ),
