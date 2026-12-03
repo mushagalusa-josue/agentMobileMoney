@@ -1,40 +1,60 @@
 import 'package:flutter/material.dart';
 
-import '../data/ledger.dart';
-import '../theme/app_colors.dart';
+import '../services/api_client.dart';
 import '../widgets/brand.dart';
 import '../widgets/panel.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, required this.onLogin});
-  final ValueChanged<Role> onLogin;
+  const LoginPage({super.key, required this.api, required this.onLogin});
+
+  final ApiClient api;
+  final ValueChanged<ApiUser> onLogin;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final login = TextEditingController();
-  final password = TextEditingController();
-  bool hidden = true;
-  String? error;
+  final _form = GlobalKey<FormState>();
+  final _identifier = TextEditingController();
+  final _prefix = TextEditingController(text: '+243');
+  final _password = TextEditingController();
+  bool _busy = false;
+  bool _hidden = true;
+  String? _error;
 
   @override
   void dispose() {
-    login.dispose();
-    password.dispose();
+    _identifier.dispose();
+    _prefix.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  void submit() {
-    for (final role in Role.values) {
-      if (login.text.trim().toLowerCase() == role.login &&
-          password.text == 'demo123') {
-        widget.onLogin(role);
-        return;
+  Future<void> _submit() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final user = await widget.api.login(
+        _identifier.text,
+        _password.text,
+        _prefix.text,
+      );
+      if (mounted) widget.onLogin(user);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error is ApiError
+              ? error.message
+              : 'Connexion impossible.',
+        );
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    setState(() => error = 'Identifiant ou mot de passe incorrect.');
   }
 
   @override
@@ -42,84 +62,89 @@ class _LoginPageState extends State<LoginPage> {
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 470),
+            constraints: const BoxConstraints(maxWidth: 450),
             child: Panel(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Brand(),
-                  const SizedBox(height: 28),
-                  Text(
-                    'Connexion',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Gestion du point de vente mobile money',
-                    style: TextStyle(color: muted),
-                  ),
-                  const SizedBox(height: 24),
-                  TextField(
-                    controller: login,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Identifiant',
-                      prefixIcon: Icon(Icons.person_outline),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: password,
-                    obscureText: hidden,
-                    onSubmitted: (_) => submit(),
-                    decoration: InputDecoration(
-                      labelText: 'Mot de passe',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        tooltip: hidden
-                            ? 'Afficher le mot de passe'
-                            : 'Masquer le mot de passe',
-                        icon: Icon(
-                          hidden
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
+              child: Form(
+                key: _form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Brand(),
+                    const SizedBox(height: 24),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 90,
+                          child: TextFormField(
+                            controller: _prefix,
+                            enabled: !_busy,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Indicatif',
+                            ),
+                            validator: (value) =>
+                                RegExp(
+                                  r'^\+[1-9][0-9]{0,2}$',
+                                ).hasMatch(value?.trim() ?? '')
+                                ? null
+                                : 'Ex. : +243',
+                          ),
                         ),
-                        onPressed: () => setState(() => hidden = !hidden),
-                      ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _identifier,
+                            enabled: !_busy,
+                            decoration: const InputDecoration(
+                              labelText: 'Téléphone ou e-mail',
+                            ),
+                            validator: (value) => value!.trim().isEmpty
+                                ? 'Saisissez votre identifiant.'
+                                : null,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _password,
+                      enabled: !_busy,
+                      obscureText: _hidden,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Mot de passe',
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => _hidden = !_hidden),
+                          icon: Icon(
+                            _hidden ? Icons.visibility : Icons.visibility_off,
+                          ),
+                        ),
                       ),
+                      onFieldSubmitted: (_) => _submit(),
+                      validator: (value) =>
+                          RegExp(r'^\d{6}$').hasMatch(value ?? '')
+                          ? null
+                          : 'Saisissez les six chiffres de votre mot de passe.',
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: Text(_busy ? 'Connexion…' : 'Se connecter'),
                     ),
                   ],
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: submit,
-                      child: const Text('Se connecter'),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Divider(),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Comptes de démonstration',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const Text('Administrateur : admin · Agent : agent'),
-                  const Text('Mot de passe : demo123'),
-                ],
+                ),
               ),
             ),
           ),

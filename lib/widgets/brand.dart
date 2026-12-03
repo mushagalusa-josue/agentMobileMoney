@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
 class Brand extends StatelessWidget {
-  const Brand({super.key, this.dark = false});
-  final bool dark;
+  const Brand({super.key});
 
   @override
   Widget build(BuildContext context) => Row(
@@ -28,8 +27,8 @@ class Brand extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text(
             'MobiFloat',
-            style: TextStyle(
-              color: dark ? Colors.white : navy,
+            style: const TextStyle(
+              color: navy,
               fontWeight: FontWeight.w800,
               fontSize: 22,
             ),
