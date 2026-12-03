@@ -47,9 +47,6 @@ class ConnectedDashboardPage extends StatelessWidget {
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         Text('${user.name} · ${user.roleLabel}'),
-        if (_canTransact) SelectableText('Votre UUID : ${user.id}'),
-        if (_canTransact && user.operatorId != null)
-          SelectableText('Opérateur : ${user.operatorId}'),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,

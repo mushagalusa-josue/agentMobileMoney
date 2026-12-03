@@ -47,7 +47,7 @@ Remplacer `emulator-5554` par l’identifiant affiché. `10.0.2.2` désigne la m
 
 ## Parcours connectés
 
-- Les quatre rôles du serveur ont leur propre tableau de bord. Un agent voit sa caisse et son float séparément, en CDF et en USD. Le compte affiche son UUID, que le titulaire peut transmettre par le parcours autorisé. Les agents n’ont pas accès à une recherche globale de clients.
+- Les quatre rôles du serveur ont leur propre tableau de bord. Un agent voit sa caisse et son float séparément, en CDF et en USD. Les agents recherchent les clients qu’ils ont créés et ceux de leur historique.
 - Pour un dépôt, l’agent choisit par nom un client qu’il a créé ou qui figure dans son historique. Un client initie un retrait depuis son propre compte vers un agent et peut utiliser l’identifiant partagé pour un premier retrait. La devise est commune au portefeuille et aux espèces par défaut. Activer **Espèces dans une autre devise** pour une conversion, puis confirmer avec le mot de passe à six chiffres.
 - Si le résultat d’une confirmation est incertain, rouvrir l’action et saisir à nouveau le mot de passe. Les détails de la demande et son identifiant sont conservés par compte et serveur. Le mot de passe de confirmation n’est pas enregistré. Le reçu affiche les montants calculés par le serveur.
 - Un administrateur peut modifier le taux de son opérateur et réapprovisionner les réserves ou les soldes d’un agent. Le super administrateur choisit l’opérateur depuis son tableau de bord. En cas de résultat incertain pour un réapprovisionnement, vérifier d’abord l’activité côté serveur avant de soumettre une autre demande.
