@@ -3,6 +3,17 @@ import 'server_money.dart';
 
 typedef TransactionRecipient = ({String id, String name});
 
+Future<List<TransactionRecipient>> loadCreatedClientRecipients(
+  ApiClient api,
+) async => [
+  for (final account in await api.allPages('/users', {'role': 'user'}))
+    if (account case {
+      'id': final String id,
+      'name': final String name,
+    } when uuidPattern.hasMatch(id))
+      (id: id, name: name),
+];
+
 Future<List<TransactionRecipient>> loadTransactionRecipients(
   ApiClient api,
   ApiUser user,

@@ -16,7 +16,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final _form = GlobalKey<FormState>();
-  final _identifier = TextEditingController();
+  final _phone = TextEditingController();
   final _prefix = TextEditingController(text: '+243');
   final _password = TextEditingController();
   bool _busy = false;
@@ -25,7 +25,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
-    _identifier.dispose();
+    _phone.dispose();
     _prefix.dispose();
     _password.dispose();
     super.dispose();
@@ -39,7 +39,7 @@ class _LoginPageState extends State<LoginPage> {
     });
     try {
       final user = await widget.api.login(
-        _identifier.text,
+        _phone.text,
         _password.text,
         _prefix.text,
       );
@@ -71,7 +71,7 @@ class _LoginPageState extends State<LoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Brand(),
+                    const Center(child: Brand()),
                     const SizedBox(height: 24),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,14 +96,25 @@ class _LoginPageState extends State<LoginPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextFormField(
-                            controller: _identifier,
+                            controller: _phone,
                             enabled: !_busy,
+                            keyboardType: TextInputType.phone,
                             decoration: const InputDecoration(
-                              labelText: 'Téléphone ou e-mail',
+                              labelText: 'Numéro de téléphone',
                             ),
-                            validator: (value) => value!.trim().isEmpty
-                                ? 'Saisissez votre identifiant.'
-                                : null,
+                            validator: (value) {
+                              final phone = value?.trim() ?? '';
+                              final prefix = _prefix.text.trim();
+                              final national = phone.startsWith(prefix)
+                                  ? phone.substring(prefix.length)
+                                  : phone;
+                              final valid = phone.startsWith('+')
+                                  ? RegExp(r'^\d{9}$').hasMatch(national)
+                                  : RegExp(r'^0?\d{9}$').hasMatch(national);
+                              return valid
+                                  ? null
+                                  : 'Saisissez un numéro de téléphone valide.';
+                            },
                           ),
                         ),
                       ],

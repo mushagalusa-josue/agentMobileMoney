@@ -53,7 +53,19 @@ class WorkspaceScaffold extends StatelessWidget {
           : null,
     ),
     bottomNavigationBar: _navigationBar(context),
-    body: IndexedStack(index: index, children: children),
+    body: SafeArea(
+      top: false,
+      bottom: false,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: SizedBox.expand(
+            child: IndexedStack(index: index, children: children),
+          ),
+        ),
+      ),
+    ),
   );
 
   Widget _navigationBar(BuildContext context) {
@@ -82,11 +94,6 @@ class WorkspaceScaffold extends StatelessWidget {
             icon: Icon(Icons.picture_as_pdf_outlined),
             label: 'Rapport',
           ),
-          if (showSettings)
-            const NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              label: 'Settings',
-            ),
           if (showClients)
             const NavigationDestination(
               icon: Icon(Icons.people_outline),
@@ -96,6 +103,11 @@ class WorkspaceScaffold extends StatelessWidget {
             const NavigationDestination(
               icon: Icon(Icons.badge_outlined),
               label: 'Agents',
+            ),
+          if (showSettings)
+            const NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              label: 'Settings',
             ),
         ],
       ),

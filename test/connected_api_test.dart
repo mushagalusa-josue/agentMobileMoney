@@ -43,15 +43,13 @@ void main() {
             return _json(_user);
           }
           if (request.method == 'GET') {
-            expect(request.url.path, '/api/operations/transactions');
+            if (request.url.path == '/api/operations/transactions') {
+              return _json([]);
+            }
+            expect(request.url.path, '/api/users');
+            expect(request.url.queryParameters['role'], 'user');
             return _json([
-              {
-                'receivingPerson': {
-                  'id': _clientId,
-                  'name': 'Client Démo',
-                  'role': 'user',
-                },
-              },
+              {'id': _clientId, 'name': 'Client Démo', 'role': 'user'},
             ]);
           }
           requests.add(jsonDecode(request.body) as Json);
@@ -89,6 +87,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rechercher un client'));
       await tester.pumpAndSettle();
+      expect(
+        find.text('Premier transfert : utiliser un identifiant'),
+        findsNothing,
+      );
       await tester.enterText(find.byType(TextField).last, 'Client');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Client Démo'));

@@ -247,7 +247,7 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
     onSelect: (index) => setState(() {
       _tab = index;
       if (_user.role == 'agent' && index == 3) _clientsOpened = true;
-      if (_user.manages && index == 4) _agentsOpened = true;
+      if (_user.manages && index == 3) _agentsOpened = true;
     }),
     busy: _busy,
     showSettings: _user.manages,
@@ -285,14 +285,6 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
         busy: _busy,
         run: _run,
       ),
-      if (_user.manages)
-        ConnectedSettingsPage(
-          operators: rows(_dashboard?['operators']),
-          loading: _loading,
-          error: _dashboardError,
-          onRefresh: _busy || _loading ? null : _refresh,
-          onEdit: _busy ? null : _editSettings,
-        ),
       if (_user.role == 'agent')
         if (_clientsOpened)
           ConnectedClientsPage(
@@ -314,6 +306,14 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
           )
         else
           const SizedBox.shrink(),
+      if (_user.manages)
+        ConnectedSettingsPage(
+          operators: rows(_dashboard?['operators']),
+          loading: _loading,
+          error: _dashboardError,
+          onRefresh: _busy || _loading ? null : _refresh,
+          onEdit: _busy ? null : _editSettings,
+        ),
     ],
   );
 
