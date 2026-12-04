@@ -96,6 +96,8 @@ class _ConnectedClientsPageState extends State<ConnectedClientsPage> {
       const SizedBox(height: 12),
       TextField(
         decoration: const InputDecoration(
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           labelText: 'Rechercher par nom',
           prefixIcon: Icon(Icons.search),
         ),
@@ -120,6 +122,7 @@ class _ConnectedClientsPageState extends State<ConnectedClientsPage> {
                       account.key: (
                         id: account.key,
                         name: account.value['name'] as String,
+                        phoneNumber: recipientPhone(account.value),
                       ),
                   }.values
                   .where((client) => client.name.toLowerCase().contains(_query))
@@ -146,23 +149,18 @@ class _ConnectedClientsPageState extends State<ConnectedClientsPage> {
                 Card(
                   child: ListTile(
                     title: Text(client.name),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (editable[client.id] case final account?)
-                          IconButton(
+                    subtitle: client.phoneNumber == null
+                        ? null
+                        : Text(client.phoneNumber!),
+                    trailing: editable.containsKey(client.id)
+                        ? IconButton(
                             tooltip: 'Modifier',
-                            onPressed: _editing ? null : () => _edit(account),
+                            onPressed: _editing
+                                ? null
+                                : () => _edit(editable[client.id]!),
                             icon: const Icon(Icons.edit_outlined),
-                          ),
-                        TextButton(
-                          onPressed: widget.onDeposit == null
-                              ? null
-                              : () => widget.onDeposit!(client),
-                          child: const Text('Déposer'),
-                        ),
-                      ],
-                    ),
+                          )
+                        : null,
                   ),
                 ),
             ],

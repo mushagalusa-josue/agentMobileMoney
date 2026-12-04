@@ -11,10 +11,10 @@ const transactionTypes = {
   'clientToClientTransaction': 'Transfert entre clients',
 };
 const adjustmentTargets = {
-  'realActualCash': 'Caisse de l’opérateur',
-  'electronicActualBalance': 'Float de l’opérateur',
-  'agentCashBalance': 'Caisse de l’agent',
-  'agentElectronicBalance': 'Float de l’agent',
+  'realActualCash': 'Balance physique de l’opérateur',
+  'electronicActualBalance': 'Balance électronique de l’opérateur',
+  'agentCashBalance': 'Balance physique de l’agent',
+  'agentElectronicBalance': 'Balance électronique de l’agent',
 };
 
 final uuidPattern = RegExp(

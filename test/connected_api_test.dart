@@ -52,6 +52,18 @@ void main() {
               {'id': _clientId, 'name': 'Client Démo', 'role': 'user'},
             ]);
           }
+          if (request.url.path ==
+              '/api/operations/transactions/recipient-lookup') {
+            final lookup = jsonDecode(request.body) as Json;
+            expect(lookup['phoneNumber'], '990000005');
+            expect(lookup['transactionType'], 'clientDeposit');
+            return _json({
+              'id': _clientId,
+              'name': 'Client Démo',
+              'phoneNumber': '990000005',
+              'countryNumberPrefix': '+243',
+            });
+          }
           requests.add(jsonDecode(request.body) as Json);
           return requests.length == 1
               ? _json({'message': 'Unavailable'}, 503)
@@ -85,13 +97,14 @@ void main() {
       expect(find.text('Devise des espèces : USD'), findsOneWidget);
       await tester.tap(find.text('Espèces dans une autre devise'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Rechercher un client'));
+      await tester.tap(find.text('Rechercher un client par numéro'));
       await tester.pumpAndSettle();
       expect(
         find.text('Premier transfert : utiliser un identifiant'),
         findsNothing,
       );
-      await tester.enterText(find.byType(TextField).last, 'Client');
+      await tester.enterText(find.byType(TextField).last, '990000005');
+      await tester.tap(find.text('Rechercher'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Client Démo'));
       await tester.pumpAndSettle();

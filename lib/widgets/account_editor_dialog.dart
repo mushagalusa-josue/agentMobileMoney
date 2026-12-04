@@ -27,7 +27,11 @@ class _AccountEditorDialogState extends State<AccountEditorDialog> {
   final _details = <String, dynamic>{};
   late String? _operatorId = widget.operatorId;
   bool get _editing => widget.account != null;
-  String get _kind => widget.role == 'agent' ? 'agent' : 'client';
+  String get _kind => switch (widget.role) {
+    'admin' => 'administrateur',
+    'agent' => 'agent',
+    _ => 'client',
+  };
   bool _busy = false;
   bool _uncertain = false;
   String? _error;

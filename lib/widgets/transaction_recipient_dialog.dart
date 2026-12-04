@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../services/api_client.dart';
 import '../services/server_money.dart';
 import '../services/transaction_recipients.dart';
@@ -9,11 +8,11 @@ class TransactionRecipientDialog extends StatefulWidget {
     super.key,
     required this.api,
     required this.user,
+    required this.transactionType,
   });
-
   final ApiClient api;
   final ApiUser user;
-
+  final String transactionType;
   @override
   State<TransactionRecipientDialog> createState() =>
       _TransactionRecipientDialogState();
@@ -21,139 +20,166 @@ class TransactionRecipientDialog extends StatefulWidget {
 
 class _TransactionRecipientDialogState
     extends State<TransactionRecipientDialog> {
-  final _search = TextEditingController();
-  final _identifier = TextEditingController();
-  bool _manual = false;
-  late Future<List<TransactionRecipient>> _recipients = _load();
-  bool get _agent => widget.user.role == 'agent';
-
-  Future<List<TransactionRecipient>> _load() async {
-    final history = loadTransactionRecipients(widget.api, widget.user);
-    if (!_agent) return history;
-    final clients = await Future.wait([
-      history,
-      loadCreatedClientRecipients(widget.api),
-    ]);
-    return {
-        for (final group in clients)
-          for (final client in group) client.id: client,
-      }.values.toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-  }
-
+  final _form = GlobalKey<FormState>();
+  final _phone = TextEditingController();
+  late final _prefix = TextEditingController(
+    text: widget.user.countryNumberPrefix,
+  );
+  Json? _found;
+  bool _busy = false;
+  String? _error;
+  bool get _agent => widget.transactionType == 'clientWithdraw';
   @override
   void dispose() {
-    _search.dispose();
-    _identifier.dispose();
+    _phone.dispose();
+    _prefix.dispose();
     super.dispose();
+  }
+
+  void _clear(String _) => setState(() {
+    _found = null;
+    _error = null;
+  });
+  Future<void> _lookup() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _found = null;
+      _error = null;
+    });
+    try {
+      final result = await widget.api.request(
+        'POST',
+        '$transactionsPath/recipient-lookup',
+        body: {
+          'phoneNumber': _phone.text.trim(),
+          'countryNumberPrefix': _prefix.text.trim(),
+          'transactionType': widget.transactionType,
+        },
+      );
+      if (result is! Json ||
+          result['id'] is! String ||
+          !uuidPattern.hasMatch(result['id'] as String) ||
+          result['name'] is! String ||
+          result['id'] == widget.user.id)
+        throw const ApiError('Destinataire introuvable. Vérifiez le numéro.');
+      if (mounted) setState(() => _found = result);
+    } catch (error) {
+      if (mounted)
+        setState(
+          () => _error = error is ApiError
+              ? error.message
+              : 'Recherche impossible. Réessayez.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(_agent ? 'Choisir un client' : 'Choisir un agent'),
+    title: Text(_agent ? 'Numéro de l’agent' : 'Numéro du client'),
     scrollable: true,
     content: SizedBox(
-      width: 380,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_manual)
-            TextField(
-              controller: _identifier,
-              decoration: const InputDecoration(
-                labelText: 'Identifiant partagé (UUID)',
-              ),
-              onChanged: (_) => setState(() {}),
-            )
-          else ...[
-            TextField(
-              controller: _search,
-              decoration: const InputDecoration(
-                labelText: 'Rechercher par nom',
-                prefixIcon: Icon(Icons.search),
-              ),
-              onChanged: (_) => setState(() {}),
+      width: 400,
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Saisissez le numéro complet d’un destinataire du même opérateur.',
             ),
-            FutureBuilder<List<TransactionRecipient>>(
-              future: _recipients,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: CircularProgressIndicator(),
-                  );
-                }
-                if (snapshot.hasError) {
-                  return TextButton(
-                    onPressed: () => setState(() => _recipients = _load()),
-                    child: const Text('Réessayer de charger les destinataires'),
-                  );
-                }
-                final query = _search.text.trim().toLowerCase();
-                final matches = snapshot.data!
-                    .where((item) => item.name.toLowerCase().contains(query))
-                    .toList();
-                if (matches.isEmpty)
-                  return Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      _agent
-                          ? 'Aucun client trouvé. Vous pouvez créer un compte depuis l’onglet Clients.'
-                          : 'Aucun agent trouvé dans votre historique.',
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 90,
+                  child: TextFormField(
+                    controller: _prefix,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'Indicatif'),
+                    onChanged: _clear,
+                    validator: (value) =>
+                        RegExp(
+                          r'^\+[1-9][0-9]{0,2}$',
+                        ).hasMatch(value?.trim() ?? '')
+                        ? null
+                        : 'Ex. : +243',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    controller: _phone,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      labelText: _agent
+                          ? 'Numéro de l’agent'
+                          : 'Numéro du client',
                     ),
-                  );
-                return SizedBox(
-                  height: 220,
-                  child: ListView.builder(
-                    itemCount: matches.length,
-                    itemBuilder: (_, index) {
-                      final item = matches[index];
-                      return ListTile(
-                        title: Text(item.name),
-                        subtitle:
-                            matches.any(
-                              (other) =>
-                                  other.id != item.id &&
-                                  other.name.toLowerCase() ==
-                                      item.name.toLowerCase(),
-                            )
-                            ? Text(
-                                'Compte ••• ${item.id.substring(item.id.length - 6)}',
-                              )
-                            : null,
-                        onTap: () => Navigator.pop(context, item),
+                    onChanged: _clear,
+                    onFieldSubmitted: (_) => _lookup(),
+                    validator: (value) {
+                      var number = (value ?? '').trim().replaceAll(
+                        RegExp(r'[ ()-]'),
+                        '',
                       );
+                      if (number.startsWith(_prefix.text.trim())) {
+                        number = number.substring(_prefix.text.trim().length);
+                      } else if (number.startsWith('0') &&
+                          number.length == 10) {
+                        number = number.substring(1);
+                      }
+                      return RegExp(r'^[0-9]{9}$').hasMatch(number)
+                          ? null
+                          : 'Saisissez les 9 chiffres du numéro.';
                     },
                   ),
-                );
-              },
+                ),
+              ],
             ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _lookup,
+              icon: const Icon(Icons.search),
+              label: const Text('Rechercher'),
+            ),
+            if (_busy) const LinearProgressIndicator(),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (_found case final person?)
+              Card(
+                child: ListTile(
+                  title: Text(person['name'] as String),
+                  subtitle: Text(
+                    '${person['countryNumberPrefix']} ${person['phoneNumber']}',
+                  ),
+                  trailing: const Icon(Icons.check_circle_outline),
+                  onTap: () => Navigator.pop<TransactionRecipient>(context, (
+                    id: person['id'] as String,
+                    name: person['name'] as String,
+                    phoneNumber: recipientPhone(person),
+                  )),
+                ),
+              ),
           ],
-        ],
+        ),
       ),
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: _busy ? null : () => Navigator.pop(context),
         child: const Text('Fermer'),
       ),
-      if (_manual)
-        FilledButton(
-          onPressed:
-              uuidPattern.hasMatch(_identifier.text.trim()) &&
-                  _identifier.text.trim() != widget.user.id
-              ? () => Navigator.pop(context, (
-                  id: _identifier.text.trim(),
-                  name: 'Destinataire par identifiant',
-                ))
-              : null,
-          child: const Text('Sélectionner'),
-        )
-      else if (!_agent)
-        TextButton(
-          onPressed: () => setState(() => _manual = true),
-          child: const Text('Premier transfert : utiliser un identifiant'),
-        ),
     ],
   );
 }

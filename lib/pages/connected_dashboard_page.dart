@@ -3,19 +3,18 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import '../services/server_money.dart';
 import '../widgets/dashboard_cards.dart';
-import '../widgets/panel.dart';
 
 class ConnectedDashboardPage extends StatelessWidget {
   const ConnectedDashboardPage({
     super.key,
     required this.user,
     required this.dashboard,
-    required this.settings,
     required this.busy,
     required this.loading,
     required this.error,
     required this.onRefresh,
     required this.onTransaction,
+    this.onTransfer,
     required this.onCreateClient,
     required this.onAdjust,
     required this.onReceipt,
@@ -23,12 +22,12 @@ class ConnectedDashboardPage extends StatelessWidget {
 
   final ApiUser user;
   final Json? dashboard;
-  final Json? settings;
   final bool busy;
   final bool loading;
   final String? error;
   final VoidCallback onRefresh;
   final VoidCallback onTransaction;
+  final VoidCallback? onTransfer;
   final VoidCallback onCreateClient;
   final ValueChanged<String> onAdjust;
   final ValueChanged<String> onReceipt;
@@ -65,6 +64,12 @@ class ConnectedDashboardPage extends StatelessWidget {
                   user.role == 'agent' ? 'Dépôt client' : 'Demander un retrait',
                 ),
               ),
+            if (user.role == 'user')
+              FilledButton.icon(
+                onPressed: busy ? null : onTransfer,
+                icon: const Icon(Icons.send_outlined),
+                label: const Text('Transférer à un client'),
+              ),
             if (user.role == 'agent')
               OutlinedButton.icon(
                 onPressed: busy ? null : onCreateClient,
@@ -95,38 +100,42 @@ class ConnectedDashboardPage extends StatelessWidget {
           ),
         if (dashboard != null) ...[
           const SizedBox(height: 12),
-          if (user.role == 'agent') ...[
-            BalanceCard('Caisse physique', dashboard['agentCashBalance']),
-            BalanceCard(
-              'Float électronique',
-              dashboard['agentElectronicBalance'],
-            ),
-          ] else if (user.role == 'user')
+          if (user.role == 'agent')
+            BalanceCards(
+              children: [
+                BalanceCard('Caisse physique', dashboard['agentCashBalance']),
+                BalanceCard(
+                  'Float électronique',
+                  dashboard['agentElectronicBalance'],
+                ),
+              ],
+            )
+          else if (user.role == 'user')
             BalanceCard('Portefeuille client', dashboard['userBalance'])
           else if (user.manages)
-            for (final operator in rows(dashboard['operators']))
-              OperatorBalanceCard(operator, onAdjust: busy ? null : onAdjust),
-          if (settings case final settings?)
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Devises autorisées : ${(settings['allowedCurrencies'] as List? ?? []).join(', ')}',
-                  ),
-                  Text(
-                    settings['exchangeRate'] == null
-                        ? 'Taux de change à configurer'
-                        : 'Taux : 1 USD = ${settings['exchangeRate']} CDF',
-                  ),
-                  Text(
-                    'Frais de dépôt : 0 % · Retrait : ${settings['clientWithdrawFee']} %',
-                  ),
-                  Text(
-                    'Frais de transfert : ${settings['clientToClientTransactionFee']} %',
-                  ),
-                ],
-              ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final operators = rows(dashboard['operators']);
+                final columns =
+                    constraints.maxWidth >= 1360 && operators.length > 1
+                    ? 2
+                    : 1;
+                final width =
+                    (constraints.maxWidth - (columns - 1) * 12) / columns;
+                return Wrap(
+                  spacing: 12,
+                  children: [
+                    for (final operator in operators)
+                      SizedBox(
+                        width: width,
+                        child: OperatorBalanceCard(
+                          operator,
+                          onAdjust: busy ? null : onAdjust,
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           const SizedBox(height: 16),
           Text(

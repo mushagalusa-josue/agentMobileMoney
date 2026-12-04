@@ -13,6 +13,7 @@ class WorkspaceScaffold extends StatelessWidget {
     this.transactionLabel,
     this.onTransaction,
     this.showSettings = false,
+    this.showReports = true,
     this.showClients = false,
     this.showAgents = false,
   });
@@ -25,6 +26,7 @@ class WorkspaceScaffold extends StatelessWidget {
   final String? transactionLabel;
   final VoidCallback? onTransaction;
   final bool showSettings;
+  final bool showReports;
   final bool showClients;
   final bool showAgents;
 
@@ -59,7 +61,7 @@ class WorkspaceScaffold extends StatelessWidget {
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: SizedBox.expand(
             child: IndexedStack(index: index, children: children),
           ),
@@ -90,10 +92,11 @@ class WorkspaceScaffold extends StatelessWidget {
             label: compact ? 'Opérations' : 'Transactions',
             tooltip: 'Transactions',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.picture_as_pdf_outlined),
-            label: 'Rapport',
-          ),
+          if (showReports)
+            const NavigationDestination(
+              icon: Icon(Icons.picture_as_pdf_outlined),
+              label: 'Rapport',
+            ),
           if (showClients)
             const NavigationDestination(
               icon: Icon(Icons.people_outline),
@@ -102,12 +105,12 @@ class WorkspaceScaffold extends StatelessWidget {
           if (showAgents)
             const NavigationDestination(
               icon: Icon(Icons.badge_outlined),
-              label: 'Agents',
+              label: 'Utilisateurs',
             ),
           if (showSettings)
             const NavigationDestination(
               icon: Icon(Icons.settings_outlined),
-              label: 'Settings',
+              label: 'Paramètres',
             ),
         ],
       ),

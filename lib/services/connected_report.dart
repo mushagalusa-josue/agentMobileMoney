@@ -10,6 +10,7 @@ Future<Uint8List> connectedReport(
   DateTime date,
   List<Json> transactions, {
   List<Json>? adjustments,
+  String filterSummary = '',
 }) {
   String amount(Object? value, Object? currency) =>
       money(value, currency).replaceAll(RegExp(r'[\u00a0\u202f]'), ' ');
@@ -27,6 +28,7 @@ Future<Uint8List> connectedReport(
           'Rapport journalier',
           style: pdf.TextStyle(fontSize: 22, fontWeight: pdf.FontWeight.bold),
         ),
+        if (filterSummary.isNotEmpty) pdf.Text('Filtres : $filterSummary'),
         pdf.SizedBox(height: 12),
         pdf.TableHelper.fromTextArray(
           headers: [

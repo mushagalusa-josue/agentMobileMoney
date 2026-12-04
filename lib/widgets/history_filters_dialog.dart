@@ -9,11 +9,13 @@ class HistoryFiltersDialog extends StatefulWidget {
     required this.initial,
     required this.loadNames,
     this.adjustments = false,
+    this.showDates = true,
   });
 
   final Map<String, String> initial;
   final Future<HistoryFilterOptions> Function() loadNames;
   final bool adjustments;
+  final bool showDates;
 
   @override
   State<HistoryFiltersDialog> createState() => _HistoryFiltersDialogState();
@@ -30,7 +32,6 @@ class _HistoryFiltersDialogState extends State<HistoryFiltersDialog> {
   late final _selected = {
     for (final key in _labels.keys) key: widget.initial[key] ?? '',
   };
-  late final _search = TextEditingController(text: widget.initial['search']);
   late var _names = widget.loadNames();
   String get _typeKey =>
       widget.adjustments ? 'adjustmentType' : 'transactionType';
@@ -43,12 +44,6 @@ class _HistoryFiltersDialogState extends State<HistoryFiltersDialog> {
           start: DateTime.parse(widget.initial['from']!).toLocal(),
           end: DateTime.parse(widget.initial['to']!).toLocal(),
         );
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
 
   Future<void> _pickDates() async {
     final dates = await showDateRangePicker(
@@ -122,23 +117,16 @@ class _HistoryFiltersDialogState extends State<HistoryFiltersDialog> {
               );
             },
           ),
-          if (widget.adjustments) ...[
-            TextFormField(
-              controller: _search,
-              decoration: const InputDecoration(labelText: 'Motif'),
-              maxLength: 120,
+          if (widget.showDates)
+            OutlinedButton.icon(
+              onPressed: _pickDates,
+              icon: const Icon(Icons.date_range),
+              label: Text(
+                _dates == null
+                    ? 'Choisir une période'
+                    : '${dayLabel(_dates!.start)} – ${dayLabel(_dates!.end)}',
+              ),
             ),
-            const SizedBox(height: 12),
-          ],
-          OutlinedButton.icon(
-            onPressed: _pickDates,
-            icon: const Icon(Icons.date_range),
-            label: Text(
-              _dates == null
-                  ? 'Choisir une période'
-                  : '${dayLabel(_dates!.start)} – ${dayLabel(_dates!.end)}',
-            ),
-          ),
           if (_dates != null)
             TextButton(
               onPressed: () => setState(() => _dates = null),
@@ -160,8 +148,6 @@ class _HistoryFiltersDialogState extends State<HistoryFiltersDialog> {
             if (_currency.isNotEmpty) 'currency': _currency,
             for (final entry in _selected.entries)
               if (entry.value.isNotEmpty) entry.key: entry.value,
-            if (widget.adjustments && _search.text.trim().isNotEmpty)
-              'search': _search.text.trim(),
             if (_dates case final dates?) ...{
               'from': dayFilters(dates.start)['from']!,
               'to': dayFilters(dates.end)['to']!,

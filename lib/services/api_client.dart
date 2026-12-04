@@ -4,6 +4,10 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
+import 'backend_resolver.dart';
+import 'session_storage.dart';
+import 'session_storage_native.dart'
+    if (dart.library.js_interop) 'session_storage_web.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -23,12 +27,14 @@ class ApiUser {
     : id = json['id'] as String,
       name = json['name'] as String,
       role = json['role'] as String,
-      operatorId = json['operatorId'] as String?;
+      operatorId = json['operatorId'] as String?,
+      countryNumberPrefix = json['countryNumberPrefix'] as String? ?? '+243';
 
   final String id;
   final String name;
   final String role;
   final String? operatorId;
+  final String countryNumberPrefix;
 
   bool get manages => role == 'admin' || role == 'superAdmin';
 
@@ -45,17 +51,71 @@ class ApiClient {
   ApiClient({
     http.Client? client,
     FlutterSecureStorage? storage,
+    SessionStorage? sessionStorage,
     String? baseUrl,
+    BackendResolver? backendResolver,
   }) : _http = client ?? http.Client(),
-       _storage = storage ?? const FlutterSecureStorage(),
-       _baseUrl = (baseUrl ?? const String.fromEnvironment('API_BASE_URL'))
-           .replaceFirst(RegExp(r'/+$'), '');
+       _storage = sessionStorage ?? createSessionStorage(storage: storage),
+       _configuredUrl =
+           (baseUrl ?? const String.fromEnvironment('API_BASE_URL')).trim(),
+       _resolvedUrl = (baseUrl ?? const String.fromEnvironment('API_BASE_URL'))
+           .trim()
+           .replaceFirst(RegExp(r'/+$'), ''),
+       _backendResolver = backendResolver ?? BackendResolver();
 
   String get _tokenKey => 'mobifloat.server.jwt.$_baseUrl';
   final http.Client _http;
-  final FlutterSecureStorage _storage;
-  final String _baseUrl;
+  final SessionStorage _storage;
+  final String _configuredUrl;
+  final BackendResolver _backendResolver;
+  String _resolvedUrl;
+  bool _initialized = false;
+  Future<void>? _initializing;
+  String get _baseUrl => _resolvedUrl;
+  String get baseUrl => _resolvedUrl;
+  bool get hasConfiguredUrl => _configuredUrl.isNotEmpty;
   String? _token;
+  bool _connecting = false;
+  static const _lastServerKey = 'mobifloat.server.last-address';
+
+  Future<String?> lastServerAddress() => _storage.read(key: _lastServerKey);
+
+  /// Explicit connection before authentication; never redirect an active session.
+  Future<void> connectToServer(String address) async {
+    if (_token != null)
+      throw const ApiError('Déconnectez-vous avant de changer de serveur.');
+    if (_connecting || _initializing != null)
+      throw const ApiError('Une connexion est déjà en cours.');
+    _connecting = true;
+    try {
+      final resolved = await _backendResolver.resolve(
+        override: BackendResolver.normalize(address),
+      );
+      await _storage.write(key: _lastServerKey, value: resolved);
+      _resolvedUrl = resolved;
+      _initialized = true;
+    } on BackendConnectionException catch (error) {
+      throw ApiError(error.message);
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  Future<void> initialize() {
+    if (_initialized || _token != null) return Future.value();
+    return _initializing ??= _resolveBackend().whenComplete(
+      () => _initializing = null,
+    );
+  }
+
+  Future<void> _resolveBackend() async {
+    try {
+      _resolvedUrl = await _backendResolver.resolve(override: _configuredUrl);
+      _initialized = true;
+    } on BackendConnectionException catch (error) {
+      throw ApiError(error.message);
+    }
+  }
 
   void close() => _http.close();
 
@@ -115,7 +175,7 @@ class ApiClient {
         !{'http', 'https'}.contains(base.scheme) ||
         base.host.isEmpty) {
       throw const ApiError(
-        'Configurez API_BASE_URL avec une URL HTTP ou HTTPS.',
+        'La connexion au serveur n’est pas initialisée. Réessayez la connexion.',
       );
     }
     if (authenticated && _token == null) {
@@ -282,6 +342,8 @@ String _errorMessage(int status, Object? message) => switch (message) {
     'Le solde dépasserait le montant autorisé.',
   'Currency is not enabled by this operator' =>
     'Cette devise n’est pas autorisée par l’opérateur.',
+  'Transaction recipient not found' =>
+    'Aucun destinataire trouvé pour ce numéro et cette opération chez votre opérateur.',
   'Transaction participant not found' =>
     'Participant introuvable. Vérifiez l’UUID.',
   'Participants must have the correct roles and belong to the same operator' =>

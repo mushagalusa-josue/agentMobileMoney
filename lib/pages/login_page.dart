@@ -5,10 +5,16 @@ import '../widgets/brand.dart';
 import '../widgets/panel.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, required this.api, required this.onLogin});
+  const LoginPage({
+    super.key,
+    required this.api,
+    required this.onLogin,
+    this.onChangeServer,
+  });
 
   final ApiClient api;
   final ValueChanged<ApiUser> onLogin;
+  final VoidCallback? onChangeServer;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -154,6 +160,11 @@ class _LoginPageState extends State<LoginPage> {
                       onPressed: _busy ? null : _submit,
                       child: Text(_busy ? 'Connexion…' : 'Se connecter'),
                     ),
+                    if (widget.onChangeServer != null)
+                      TextButton(
+                        onPressed: _busy ? null : widget.onChangeServer,
+                        child: const Text('Modifier l’adresse IP du serveur'),
+                      ),
                   ],
                 ),
               ),

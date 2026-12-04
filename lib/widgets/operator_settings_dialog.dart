@@ -4,9 +4,16 @@ import '../services/api_client.dart';
 import '../services/server_money.dart';
 
 class OperatorSettingsDialog extends StatefulWidget {
-  const OperatorSettingsDialog({super.key, required this.settings});
+  const OperatorSettingsDialog({
+    super.key,
+    required this.settings,
+    this.inline = false,
+    this.onSave,
+  });
 
   final Json settings;
+  final bool inline;
+  final Future<void> Function(Json)? onSave;
 
   @override
   State<OperatorSettingsDialog> createState() => _OperatorSettingsDialogState();
@@ -14,6 +21,34 @@ class OperatorSettingsDialog extends StatefulWidget {
 
 class _OperatorSettingsDialogState extends State<OperatorSettingsDialog> {
   final _form = GlobalKey<FormState>();
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _save(Json changes) async {
+    if (_busy || !_form.currentState!.validate()) return;
+    _form.currentState!.save();
+    if (!widget.inline) {
+      Navigator.pop(context, changes);
+      return;
+    }
+    if (changes.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave!(changes);
+    } catch (error) {
+      if (mounted)
+        setState(
+          () => _error = error is ApiError
+              ? error.message
+              : 'Enregistrement impossible. Réessayez.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,10 +57,9 @@ class _OperatorSettingsDialogState extends State<OperatorSettingsDialog> {
         .cast<String>()
         .toSet();
     final changes = <String, dynamic>{};
-    return AlertDialog(
-      title: const Text('Réglages de l’opérateur'),
-      scrollable: true,
-      content: Form(
+    final fields = AbsorbPointer(
+      absorbing: _busy,
+      child: Form(
         key: _form,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -83,7 +117,8 @@ class _OperatorSettingsDialogState extends State<OperatorSettingsDialog> {
                 decimal: true,
               ),
               decoration: const InputDecoration(
-                labelText: 'FC (CDF) pour 1 USD',
+                labelText: 'Taux d’échange',
+                helperText: 'CDF pour 1 USD',
               ),
               validator: (text) {
                 final normalized = _normalize(text);
@@ -117,21 +152,48 @@ class _OperatorSettingsDialogState extends State<OperatorSettingsDialog> {
           ],
         ),
       ),
-      actions: [
+    );
+    final actions = <Widget>[
+      if (!widget.inline)
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Annuler'),
         ),
-        FilledButton(
-          onPressed: () {
-            final form = _form.currentState!;
-            if (!form.validate()) return;
-            form.save();
-            Navigator.pop(context, changes);
-          },
-          child: const Text('Enregistrer'),
-        ),
+      FilledButton(
+        onPressed: _busy || (widget.inline && widget.onSave == null)
+            ? null
+            : () => _save(changes),
+        child: Text(_busy ? 'Enregistrement…' : 'Enregistrer'),
+      ),
+    ];
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        fields,
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (widget.inline) ...[
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(spacing: 8, children: actions),
+          ),
+        ],
       ],
+    );
+    if (widget.inline) return content;
+    return AlertDialog(
+      title: const Text('Réglages de l’opérateur'),
+      scrollable: true,
+      content: content,
+      actions: actions,
     );
   }
 

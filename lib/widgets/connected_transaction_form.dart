@@ -14,6 +14,7 @@ class ConnectedTransactionForm extends StatefulWidget {
     required this.pending,
     required this.verifySession,
     this.initialRecipient,
+    this.initialType,
   });
 
   final ApiClient api;
@@ -22,6 +23,7 @@ class ConnectedTransactionForm extends StatefulWidget {
   final Json? pending;
   final Future<bool> Function() verifySession;
   final TransactionRecipient? initialRecipient;
+  final String? initialType;
 
   @override
   State<ConnectedTransactionForm> createState() =>
@@ -51,7 +53,11 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
   String? _error;
 
   bool get _deposit => widget.user.role == 'agent';
-  String get _type => _deposit ? 'clientDeposit' : 'clientWithdraw';
+  late final String _type =
+      widget.pending?['transactionType'] as String? ??
+      widget.initialType ??
+      (_deposit ? 'clientDeposit' : 'clientWithdraw');
+  bool get _transfer => _type == 'clientToClientTransaction';
   num? get _rate => widget.settings['exchangeRate'] as num?;
 
   @override
@@ -64,6 +70,7 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
     if (_pending == null &&
+        !_transfer &&
         _electronic != _cash &&
         (_rate == null || _rate! <= 0))
       return;
@@ -81,7 +88,7 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
         type: _type,
         amount: parseAmount(_amount.text)!,
         currency: _electronic,
-        cashCurrency: _cash,
+        cashCurrency: _transfer ? null : _cash,
       );
       final receipt = await widget.api.sendTransaction(_pending!, password);
       try {
@@ -126,13 +133,16 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
     final amount = parseAmount(_amount.text);
     final locked = _busy || _pending != null;
     final hasRate = _rate != null && _rate! > 0;
-    final needsRate = _electronic != _cash && !hasRate;
+    final needsRate = !_transfer && _electronic != _cash && !hasRate;
     final cash = amount == null || needsRate
         ? null
         : cashPreview(amount, _electronic, _cash, _rate);
     final percentage = _deposit
         ? 0
-        : widget.settings['clientWithdrawFee'] as num?;
+        : widget.settings[_transfer
+                  ? 'clientToClientTransactionFee'
+                  : 'clientWithdrawFee']
+              as num?;
     final errorStyle = TextStyle(color: Theme.of(context).colorScheme.error);
 
     return PopScope(
@@ -155,6 +165,7 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
                   const SizedBox(height: 12),
                 ],
                 FormField<TransactionRecipient>(
+                  key: ValueKey(_type),
                   initialValue: _recipient,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: (_) => _pending != null || _recipient != null
@@ -176,6 +187,7 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
                                             TransactionRecipientDialog(
                                               api: widget.api,
                                               user: widget.user,
+                                              transactionType: _type,
                                             ),
                                       );
                                   if (!mounted ||
@@ -191,16 +203,16 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
                               label: Text(
                                 _pending != null
                                     ? 'Destinataire de la demande'
-                                    : _deposit
-                                    ? 'Rechercher un client'
-                                    : 'Rechercher un agent',
+                                    : _deposit || _transfer
+                                    ? 'Rechercher un client par numéro'
+                                    : 'Saisir le numéro de l’agent',
                               ),
                               onPressed: choose,
                             );
                           }
                           return InputDecorator(
                             decoration: InputDecoration(
-                              labelText: _deposit
+                              labelText: _deposit || _transfer
                                   ? 'Client sélectionné'
                                   : 'Agent sélectionné',
                               floatingLabelBehavior:
@@ -211,7 +223,19 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
                                 tooltip: 'Changer de destinataire',
                               ),
                             ),
-                            child: Text(recipient.name),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(recipient.name),
+                                if (recipient.phoneNumber case final phone?)
+                                  Text(
+                                    phone,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodyMedium,
+                                  ),
+                              ],
+                            ),
                           );
                         },
                       ),
@@ -228,10 +252,12 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
                     decimal: true,
                   ),
                   decoration: InputDecoration(
-                    labelText: _deposit
+                    labelText: _transfer
+                        ? 'Montant à transférer'
+                        : _deposit
                         ? 'Montant à créditer'
                         : 'Montant à retirer',
-                    helperText: _deposit
+                    helperText: _deposit || _transfer
                         ? null
                         : 'Montant du retrait hors frais',
                   ),
@@ -255,7 +281,7 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
                               : _electronic;
                         }),
                 ),
-                if (_currencies.length > 1 || _convert)
+                if (!_transfer && (_currencies.length > 1 || _convert))
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Espèces dans une autre devise'),
@@ -271,7 +297,7 @@ class _ConnectedTransactionFormState extends State<ConnectedTransactionForm> {
                                 : _electronic;
                           }),
                   ),
-                if (_convert) Text('Devise des espèces : $_cash'),
+                if (!_transfer && _convert) Text('Devise des espèces : $_cash'),
                 const SizedBox(height: 12),
                 if (_pending == null && _electronic != _cash && hasRate)
                   Text('Taux opérateur : 1 USD = $_rate CDF'),

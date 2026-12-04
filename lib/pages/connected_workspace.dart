@@ -125,38 +125,41 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
     }
   }
 
-  Future<void> _openTransaction([TransactionRecipient? recipient]) =>
-      _run(() async {
-        final operatorId = _user.operatorId;
-        if (!_canTransact || operatorId == null)
-          throw const ApiError('Aucun opérateur associé à ce compte.');
-        final pending = await _api.pending(_user);
-        Json settings = _settings ?? {};
-        try {
-          settings = await _api.settings(operatorId);
-        } catch (_) {
-          if (pending == null) rethrow;
-        }
-        if (pending == null && !_hasAllowedCurrency(settings))
-          throw const ApiError('Aucune devise autorisée pour cet opérateur.');
-        if (!mounted) return;
-        final receipt = await showDialog<Json>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => ConnectedTransactionForm(
-            api: _api,
-            user: _user,
-            settings: settings,
-            pending: pending,
-            verifySession: _verifySession,
-            initialRecipient: recipient,
-          ),
-        );
-        if (!mounted || receipt == null) return;
-        final refresh = _refresh(history: true);
-        await _showReceipt(receipt);
-        await refresh;
-      });
+  Future<void> _openTransaction([
+    TransactionRecipient? recipient,
+    String? type,
+  ]) => _run(() async {
+    final operatorId = _user.operatorId;
+    if (!_canTransact || operatorId == null)
+      throw const ApiError('Aucun opérateur associé à ce compte.');
+    final pending = await _api.pending(_user);
+    Json settings = _settings ?? {};
+    try {
+      settings = await _api.settings(operatorId);
+    } catch (_) {
+      if (pending == null) rethrow;
+    }
+    if (pending == null && !_hasAllowedCurrency(settings))
+      throw const ApiError('Aucune devise autorisée pour cet opérateur.');
+    if (!mounted) return;
+    final receipt = await showDialog<Json>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ConnectedTransactionForm(
+        api: _api,
+        user: _user,
+        settings: settings,
+        pending: pending,
+        verifySession: _verifySession,
+        initialRecipient: recipient,
+        initialType: type,
+      ),
+    );
+    if (!mounted || receipt == null) return;
+    final refresh = _refresh(history: true);
+    await _showReceipt(receipt);
+    await refresh;
+  });
 
   bool _hasAllowedCurrency(Json settings) =>
       (settings['allowedCurrencies'] as List? ?? []).any(
@@ -177,6 +180,7 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
       () => _createdClients.add((
         id: client['id'] as String,
         name: client['name'] as String,
+        phoneNumber: recipientPhone(client),
       )),
     );
     final refresh = _refresh(history: true);
@@ -208,8 +212,11 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
     builder: (_) => TransactionReceiptDialog(receipt: receipt),
   );
 
-  Future<void> _adjust(String operator) => _run(() async {
-    final agents = await _api.allPages('/agents', {'operatorId': operator});
+  Future<void> _adjust([String? operator]) => _run(() async {
+    if (_user.role != 'superAdmin') operator = _user.operatorId;
+    final agents = operator == null
+        ? <Json>[]
+        : await _api.allPages('/agents', {'operatorId': operator!});
     if (!mounted) return;
     final receipt = await showDialog<Json>(
       context: context,
@@ -217,6 +224,9 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
       builder: (_) => ConnectedAdjustmentForm(
         api: _api,
         operator: operator,
+        operators: _user.role == 'superAdmin'
+            ? rows(_dashboard?['operators'])
+            : const [],
         agents: agents,
       ),
     );
@@ -226,6 +236,16 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
     );
     await _refresh(history: true);
   });
+
+  Future<void> _saveOwnSettings(Json changes) async {
+    final operator = _user.operatorId;
+    if (_user.role != 'admin' || operator == null)
+      throw const ApiError('Aucun opérateur associé à ce compte.');
+    await _api.updateSettings(operator, changes);
+    if (!mounted) return;
+    _notice('Réglages de l’opérateur enregistrés.');
+    await _refresh();
+  }
 
   Future<void> _editSettings(String operator) => _run(() async {
     if (!_user.manages) return;
@@ -251,23 +271,22 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
     }),
     busy: _busy,
     showSettings: _user.manages,
+    showReports: _user.role != 'user',
     showClients: _user.role == 'agent',
     showAgents: _user.manages,
-    transactionLabel: _canTransact
-        ? (_user.role == 'agent' ? 'Dépôt client' : 'Demander un retrait')
-        : null,
+    transactionLabel: _user.role == 'user' ? 'Demander un retrait' : null,
     onTransaction: _openTransaction,
     onSignOut: () => _run(widget.onSignOut),
     children: [
       ConnectedDashboardPage(
         user: _user,
         dashboard: _dashboard,
-        settings: _settings,
         busy: _busy,
         loading: _loading,
         error: _dashboardError,
         onRefresh: () => _refresh(history: true),
         onTransaction: _openTransaction,
+        onTransfer: () => _openTransaction(null, 'clientToClientTransaction'),
         onCreateClient: _createClient,
         onAdjust: _adjust,
         onReceipt: _receipt,
@@ -279,12 +298,15 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
         )
       else
         _history(),
-      ConnectedReportPage(
-        api: _api,
-        includeAdjustments: _user.manages,
-        busy: _busy,
-        run: _run,
-      ),
+      if (_user.role != 'user')
+        ConnectedReportPage(
+          api: _api,
+          includeAdjustments: _user.manages,
+          user: _user,
+          operators: rows(_dashboard?['operators']),
+          busy: _busy,
+          run: _run,
+        ),
       if (_user.role == 'agent')
         if (_clientsOpened)
           ConnectedClientsPage(
@@ -303,11 +325,15 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
             api: _api,
             user: _user,
             operators: rows(_dashboard?['operators']),
+            onChanged: () => _refresh(history: true),
           )
         else
           const SizedBox.shrink(),
       if (_user.manages)
         ConnectedSettingsPage(
+          direct: _user.role == 'admin',
+          settings: _settings,
+          onSave: _user.role == 'admin' ? _saveOwnSettings : null,
           operators: rows(_dashboard?['operators']),
           loading: _loading,
           error: _dashboardError,
@@ -325,5 +351,6 @@ class _ConnectedWorkspaceState extends State<ConnectedWorkspace> {
     onReceipt: _receipt,
     onError: _handleError,
     adjustments: adjustments,
+    onAdjust: _user.manages && !_busy ? () => _adjust() : null,
   );
 }

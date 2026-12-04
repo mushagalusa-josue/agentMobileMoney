@@ -16,6 +16,7 @@ class ConnectedHistoryPage extends StatefulWidget {
     required this.user,
     required this.operators,
     this.adjustments = false,
+    this.onAdjust,
   });
 
   final ApiClient api;
@@ -23,6 +24,7 @@ class ConnectedHistoryPage extends StatefulWidget {
   final ValueChanged<String> onReceipt;
   final Future<void> Function(ApiError) onError;
   final bool adjustments;
+  final VoidCallback? onAdjust;
   final ApiUser user;
   final List<Json> operators;
 
@@ -122,6 +124,12 @@ class _ConnectedHistoryPageState extends State<ConnectedHistoryPage> {
             widget.adjustments ? 'Réapprovisionnements' : 'Transactions',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
+          if (widget.adjustments && widget.user.manages)
+            FilledButton.icon(
+              onPressed: widget.onAdjust,
+              icon: const Icon(Icons.add),
+              label: const Text('Réapprovisionner'),
+            ),
           OutlinedButton.icon(
             onPressed: _editFilters,
             icon: const Icon(Icons.tune),
@@ -187,8 +195,16 @@ class _ConnectedHistoryPageState extends State<ConnectedHistoryPage> {
                   if (entry['reason'] case final String reason) reason,
                 ].join(' · '),
               ),
-              trailing: Text(
-                money(entry['adjustmentAmount'], entry['currency']),
+              trailing: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width < 600 ? 115 : 240,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    money(entry['adjustmentAmount'], entry['currency']),
+                  ),
+                ),
               ),
             ),
           )
@@ -197,8 +213,19 @@ class _ConnectedHistoryPageState extends State<ConnectedHistoryPage> {
             child: ListTile(
               title: Text(transactionLabel(entry['transactionType'])),
               subtitle: Text(timestamp(entry['createdAt'])),
-              trailing: Text(
-                money(entry['transactionAmount'], entry['transactionCurrency']),
+              trailing: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width < 600 ? 115 : 240,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    money(
+                      entry['transactionAmount'],
+                      entry['transactionCurrency'],
+                    ),
+                  ),
+                ),
               ),
               onTap: () => widget.onReceipt(entry['id'] as String),
             ),

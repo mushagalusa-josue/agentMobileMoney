@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
 import '../widgets/account_editor_dialog.dart';
+import '../widgets/operator_editor_dialog.dart';
+import '../widgets/directory_filters_dialog.dart';
 
 class ManagedAccountsPage extends StatefulWidget {
   const ManagedAccountsPage({
@@ -9,11 +11,13 @@ class ManagedAccountsPage extends StatefulWidget {
     required this.api,
     required this.user,
     required this.operators,
+    this.onChanged,
   });
 
   final ApiClient api;
   final ApiUser user;
   final List<Json> operators;
+  final VoidCallback? onChanged;
 
   @override
   State<ManagedAccountsPage> createState() => _ManagedAccountsPageState();
@@ -22,17 +26,44 @@ class ManagedAccountsPage extends StatefulWidget {
 class _ManagedAccountsPageState extends State<ManagedAccountsPage> {
   String _role = 'agent';
   String _search = '';
+  Map<String, String> _filters = {};
+  bool get _operators => _role == 'operator';
+  String get _kind => switch (_role) {
+    'admin' => 'administrateur',
+    'agent' => 'agent',
+    'operator' => 'opérateur',
+    _ => 'client',
+  };
+  Future<void> _filter() async {
+    final filters = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => DirectoryFiltersDialog(
+        initial: _filters,
+        operators: widget.operators,
+        forOperators: _operators,
+        showOperator: _superAdmin,
+      ),
+    );
+    if (filters != null && mounted)
+      setState(() {
+        _filters = filters;
+        _accounts = _load();
+      });
+  }
+
   late var _accounts = _load();
   bool _busy = false;
 
   bool get _superAdmin => widget.user.role == 'superAdmin';
 
-  Future<List<Json>> _load() => widget.api.allPages('/users', {
-    'role': _role,
-    if (_search.isNotEmpty) 'search': _search,
-    if (!_superAdmin && widget.user.operatorId != null)
-      'operatorId': widget.user.operatorId!,
-  });
+  Future<List<Json>> _load() =>
+      widget.api.allPages(_operators ? '/operators' : '/users', {
+        ..._filters,
+        if (!_operators) 'role': _role,
+        if (_search.isNotEmpty) 'search': _search,
+        if (!_superAdmin && widget.user.operatorId != null)
+          'operatorId': widget.user.operatorId!,
+      });
 
   Future<void> _edit([Json? account]) async {
     if (_busy) return;
@@ -41,15 +72,20 @@ class _ManagedAccountsPageState extends State<ManagedAccountsPage> {
       final result = await showDialog<Json>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => AccountEditorDialog(
-          api: widget.api,
-          role: _role,
-          operatorId: _superAdmin ? null : widget.user.operatorId,
-          operators: widget.operators,
-          account: account,
-        ),
+        builder: (_) => _operators
+            ? OperatorEditorDialog(api: widget.api, operator: account)
+            : AccountEditorDialog(
+                api: widget.api,
+                role: _role,
+                operatorId: _superAdmin ? null : widget.user.operatorId,
+                operators: widget.operators,
+                account: account,
+              ),
       );
-      if (mounted && result != null) setState(() => _accounts = _load());
+      if (mounted && result != null) {
+        setState(() => _accounts = _load());
+        widget.onChanged?.call();
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -79,9 +115,13 @@ class _ManagedAccountsPageState extends State<ManagedAccountsPage> {
         ),
       );
       if (confirmed != true || !mounted) return;
-      await widget.api.request('DELETE', '/users/${account['id']}');
+      await widget.api.request(
+        'DELETE',
+        '${_operators ? '/operators' : '/users'}/${account['id']}',
+      );
       if (!mounted) return;
       setState(() => _accounts = _load());
+      widget.onChanged?.call();
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Compte supprimé.')));
@@ -105,42 +145,92 @@ class _ManagedAccountsPageState extends State<ManagedAccountsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'agent', label: Text('Agents')),
-                ButtonSegment(value: 'user', label: Text('Clients')),
-              ],
-              selected: {_role},
-              onSelectionChanged: _busy
-                  ? null
-                  : (selection) => setState(() {
-                      _role = selection.single;
-                      _accounts = _load();
-                    }),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              maxLength: 120,
-              textInputAction: TextInputAction.search,
-              enabled: !_busy,
-              onSubmitted: (value) => setState(() {
-                _search = value.trim();
-                _accounts = _load();
-              }),
-              decoration: const InputDecoration(
-                labelText: 'Rechercher par nom, téléphone ou e-mail',
-                prefixIcon: Icon(Icons.search),
-                counterText: '',
+            LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: SegmentedButton<String>(
+                    segments: [
+                      if (_superAdmin)
+                        const ButtonSegment(
+                          value: 'operator',
+                          label: Text('Opérateurs'),
+                        ),
+                      const ButtonSegment(
+                        value: 'admin',
+                        label: Text('Admins'),
+                      ),
+                      const ButtonSegment(
+                        value: 'agent',
+                        label: Text('Agents'),
+                      ),
+                      const ButtonSegment(
+                        value: 'user',
+                        label: Text('Clients'),
+                      ),
+                    ],
+                    selected: {_role},
+                    onSelectionChanged: _busy
+                        ? null
+                        : (selection) => setState(() {
+                            _role = selection.single;
+                            _filters = {};
+                            _accounts = _load();
+                          }),
+                  ),
+                ),
               ),
             ),
-            if (_role == 'agent' || _superAdmin) ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _filter,
+                    icon: const Icon(Icons.tune),
+                    label: Text(
+                      _filters.isEmpty
+                          ? 'Filtres'
+                          : 'Filtres (${_filters.length})',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: TextField(
+                      maxLength: 120,
+                      textInputAction: TextInputAction.search,
+                      enabled: !_busy,
+                      onSubmitted: (value) => setState(() {
+                        _search = value.trim();
+                        _accounts = _load();
+                      }),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        labelText: 'Rechercher',
+                        prefixIcon: Icon(Icons.search),
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_role != 'user' || _superAdmin) ...[
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: _busy ? null : () => _edit(),
                 icon: const Icon(Icons.person_add_outlined),
-                label: Text(
-                  _role == 'agent' ? 'Ajouter un agent' : 'Ajouter un client',
-                ),
+                label: Text('Ajouter un $_kind'),
               ),
             ],
           ],
@@ -186,8 +276,11 @@ class _ManagedAccountsPageState extends State<ManagedAccountsPage> {
                   title: Text(account['name'] as String),
                   subtitle: Text(
                     [
-                      '${account['countryNumberPrefix'] ?? ''} ${account['phoneNumber'] ?? ''}'
-                          .trim(),
+                      if (_operators)
+                        '${account['country']} · ${(account['specificNumbers'] as List? ?? []).join(', ')}',
+                      if (!_operators)
+                        '${account['countryNumberPrefix'] ?? ''} ${account['phoneNumber'] ?? ''}'
+                            .trim(),
                       if (operator != null) operator['name'] as String,
                     ].join(' · '),
                   ),

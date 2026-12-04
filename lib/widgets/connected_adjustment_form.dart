@@ -7,12 +7,14 @@ class ConnectedAdjustmentForm extends StatefulWidget {
   const ConnectedAdjustmentForm({
     super.key,
     required this.api,
-    required this.operator,
-    required this.agents,
+    this.operator,
+    this.operators = const [],
+    this.agents = const [],
   });
 
   final ApiClient api;
-  final String operator;
+  final String? operator;
+  final List<Json> operators;
   final List<Json> agents;
 
   @override
@@ -24,6 +26,34 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
   final _form = GlobalKey<FormState>();
   final _amount = TextEditingController();
   final _reason = TextEditingController();
+  late String? _operator = widget.operator;
+  late List<Json> _agents = widget.agents;
+  bool _loadingAgents = false;
+  bool get _disabled => _busy || _operator == null || _loadingAgents;
+  Future<void> _chooseOperator(String? value) async {
+    setState(() {
+      _operator = value;
+      _agent = null;
+      _agents = [];
+      _loadingAgents = true;
+      _error = null;
+    });
+    try {
+      final agents = await widget.api.allPages('/agents', {
+        'operatorId': value!,
+      });
+      if (mounted && _operator == value) setState(() => _agents = agents);
+    } on ApiError catch (error) {
+      if (mounted)
+        setState(() {
+          _error = error.message;
+          _operator = null;
+        });
+    } finally {
+      if (mounted) setState(() => _loadingAgents = false);
+    }
+  }
+
   String _target = 'realActualCash';
   String _currency = 'CDF';
   String? _agent;
@@ -41,7 +71,7 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
   }
 
   Future<void> _submit() async {
-    if (_busy || _uncertain || !_form.currentState!.validate()) return;
+    if (_disabled || _uncertain || !_form.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -51,7 +81,7 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
         'POST',
         adjustmentsPath,
         body: {
-          'operatorId': widget.operator,
+          'operatorId': _operator,
           if (_forAgent) 'agentId': _agent,
           'target': _target,
           'adjustmentType': 'positive',
@@ -91,6 +121,33 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.operator == null || widget.operators.isNotEmpty) ...[
+                DropdownButtonFormField<String>(
+                  key: ValueKey('operator-$_operator'),
+                  initialValue: _operator,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'Opérateur',
+                    helperText: widget.operators.isEmpty
+                        ? 'Créez un opérateur dans Utilisateurs.'
+                        : null,
+                  ),
+                  items: [
+                    for (final operator in widget.operators)
+                      DropdownMenuItem(
+                        value: operator['id'] as String,
+                        child: Text(operator['name'] as String),
+                      ),
+                  ],
+                  onChanged: _busy || _loadingAgents || _uncertain
+                      ? null
+                      : _chooseOperator,
+                  validator: (value) =>
+                      value == null ? 'Choisissez un opérateur.' : null,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (_loadingAgents) const LinearProgressIndicator(),
               DropdownButtonFormField<String>(
                 initialValue: _target,
                 isExpanded: true,
@@ -101,18 +158,19 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
                   for (final item in adjustmentTargets.entries)
                     DropdownMenuItem(value: item.key, child: Text(item.value)),
                 ],
-                onChanged: _busy
+                onChanged: _disabled
                     ? null
                     : (value) => setState(() => _target = value!),
               ),
               if (_forAgent) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  key: ValueKey('agent-$_operator'),
                   initialValue: _agent,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Agent'),
                   items: [
-                    for (final agent in widget.agents)
+                    for (final agent in _agents)
                       DropdownMenuItem(
                         value: agent['id'] as String,
                         child: Text(
@@ -120,7 +178,7 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
                         ),
                       ),
                   ],
-                  onChanged: _busy ? null : (value) => _agent = value,
+                  onChanged: _disabled ? null : (value) => _agent = value,
                   validator: (value) =>
                       value == null ? 'Sélectionnez un agent.' : null,
                 ),
@@ -140,12 +198,12 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
                   for (final code in moneyCurrencies)
                     DropdownMenuItem(value: code, child: Text(code)),
                 ],
-                onChanged: _busy ? null : (value) => _currency = value!,
+                onChanged: _disabled ? null : (value) => _currency = value!,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _amount,
-                enabled: !_busy,
+                enabled: !_disabled,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
@@ -157,7 +215,7 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _reason,
-                enabled: !_busy,
+                enabled: !_disabled,
                 maxLength: 1000,
                 decoration: const InputDecoration(labelText: 'Motif'),
                 validator: (value) =>
@@ -178,7 +236,7 @@ class _ConnectedAdjustmentFormState extends State<ConnectedAdjustmentForm> {
           child: const Text('Fermer'),
         ),
         FilledButton(
-          onPressed: _busy || _uncertain ? null : _submit,
+          onPressed: _disabled || _uncertain ? null : _submit,
           child: const Text('Confirmer'),
         ),
       ],

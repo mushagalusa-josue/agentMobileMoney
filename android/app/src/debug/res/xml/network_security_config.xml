@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Preserve arbitrary HTTP development servers and Flutter debugger access. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
